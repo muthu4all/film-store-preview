@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Private preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:#0b1015;color:#f3ede2;font:17px/1.5 system-ui,sans-serif}
+main{width:min(26rem,100%)}h1{font-size:2rem;line-height:1.1;margin:0 0 .5rem}p{margin:0 0 1.2rem;color:#b9c2ca}label{display:block;margin-bottom:.4rem}
+input{width:100%;font:inherit;padding:.8rem .9rem;border-radius:.6rem;border:1px solid #51606d;background:#141c24;color:inherit}button{margin-top:.8rem;width:100%;font:inherit;font-weight:650;padding:.8rem;border:0;border-radius:.6rem;background:#f4a63a;color:#1a1206;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #f4a63a;outline-offset:3px}#say{min-height:3em;margin-top:1rem;color:#ffc9a8}small{color:#93a0ab}
+</style></head><body><main><h1>Private preview</h1><p>An unfinished idea, shown to you in confidence. Please do not post it or pass it on.</p>
+<form><label for="w">Password</label><input id="w" autocomplete="off" autocapitalize="none" spellcheck="false" required><button>Open</button></form><p id="say" role="status"></p><small>Works best on a computer or a recent phone, with sound.</small></main>
+<script type="module">
+const LOCK = {"salt":"K8weibc7BQ+K303OYZDlmA==","rounds":1000000}, $ = (s) => document.querySelector(s), say = (t) => { $('#say').textContent = t; }, enc = new TextEncoder();
+const db = () => new Promise((ok, no) => { const r = indexedDB.open('preview-lock', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const store = async (mode, fn) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('k', mode), q = fn(t.objectStore('k')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = () => no(t.error); }); };
+const fits = async (k) => { const d = new Uint8Array(await (await fetch('./x/list.bin', { cache: 'no-cache' })).arrayBuffer()); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12), additionalData: enc.encode('list') }, k, d.subarray(12)); return true; } catch { return false; } };
+const derive = async (w) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(LOCK.salt), (c) => c.charCodeAt(0)), iterations: LOCK.rounds }, await crypto.subtle.importKey('raw', enc.encode(w), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+async function enter() { await navigator.serviceWorker.register('./sw.js'); const r = await navigator.serviceWorker.ready; r.active.postMessage('fresh'); location.replace(`./app/${location.hash}`); }
+if (!('serviceWorker' in navigator) || !globalThis.crypto?.subtle) { $('form').hidden = true; say('This browser cannot open the preview. Please open the link in Chrome, Edge or Safari, and not in a private window.'); }
+else {
+  $('form').onsubmit = async (e) => { e.preventDefault(); const b = $('button'); b.disabled = true; say('Opening…'); try { const k = await derive($('#w').value.trim().toLowerCase().replace(/[\s-]+/g, '-')); if (await fits(k)) { await store('readwrite', (s) => s.put(k, 'key')); await enter(); return; } say('That password did not work. Please check the spelling.'); } catch { say('Something went wrong. Please check your connection and try again. Private windows may not work.'); } b.disabled = false; };
+  try { const k = await store('readonly', (s) => s.get('key')); if (k && await fits(k)) await enter(); else $('#w').focus(); } catch { $('#w').focus(); }
+}
+</script></body></html>
